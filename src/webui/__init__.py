@@ -32,6 +32,7 @@ def register_routes(app: FastAPI) -> None:
     from src.webui.pages.cluster_config import router as cluster_config_router
     from src.webui.pages.api_keys import router as api_keys_router
     from src.webui.pages.quickstart import router as quickstart_router
+    from src.webui.pages.deploy import router as deploy_router
     from src.webui.api_templates import router as api_templates_router
     from src.webui.api_telemetry import router as api_telemetry_router
     from src.webui.notebook_proxy import router as notebook_proxy_router
@@ -49,4 +50,5 @@ def register_routes(app: FastAPI) -> None:
     app.include_router(cluster_config_router)
     app.include_router(api_keys_router)
     app.include_router(quickstart_router)
+    app.include_router(deploy_router)
     app.include_router(stubs_router)
