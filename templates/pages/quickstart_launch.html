@@ -30,6 +30,21 @@
     <span class="badge badge-kind-{{ tpl.kind }}">{{ tpl.kind_label }}</span>
   </div>
 
+  {# Recipe 变体条(仅 recipe 启动时出现):切换精度变体 + 显存判定 #}
+  {% if recipe %}
+  <div class="card p-4 flex flex-wrap items-center gap-2.5">
+    <span class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Recipe 变体</span>
+    {% for p in recipe.pills %}
+      <a href="{{ p.url }}" class="btn h-7 px-2.5 text-xs font-mono {% if p.active %}btn-primary{% else %}btn-outline{% endif %}">
+        {{ p.label }} · {{ p.gb }}GB{% if not p.fit %} ✕{% endif %}
+      </a>
+    {% endfor %}
+    <span class="ml-auto text-xs font-mono {% if recipe.note.ok %}text-emerald-700 dark:text-emerald-400{% else %}text-muted-foreground{% endif %}">
+      {{ recipe.note.text }}
+    </span>
+  </div>
+  {% endif %}
+
   <div class="grid grid-cols-1 lg:grid-cols-5 gap-4">
 
     {# 左:常用覆盖 #}

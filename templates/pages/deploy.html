@@ -1,0 +1,312 @@
+{% extends "base.html" %}
+{% from "components/icon.html" import icon %}
+
+{% block title %}发布推理 · {{ t("app.name") }}{% endblock %}
+{% block breadcrumb %}
+  <a href="/inferences" class="text-muted-foreground hover:text-foreground">推理服务</a>
+  <span class="mx-1 text-muted-foreground">/</span>
+  <span class="text-foreground font-medium">发布推理</span>
+{% endblock %}
+
+{% block content %}
+{# 页面局部样式:抽屉滑出 / 卡片入场 / 药丸 / 终端块 / 启动按钮(精致版 demo 的手感) #}
+<style>
+  @keyframes rwCardIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+  .rw-card{
+    animation:rwCardIn .4s cubic-bezier(.32,.72,.24,1) both;
+    animation-delay:calc(var(--rw-i,0)*35ms);
+    transition:transform .18s cubic-bezier(.32,.72,.24,1),box-shadow .18s,border-color .18s;
+  }
+  .rw-card:hover{transform:translateY(-3px);box-shadow:0 8px 24px rgba(23,32,52,.10)}
+  .rw-card:active{transform:translateY(-1px)}
+
+  .rw-overlay{position:fixed;inset:0;z-index:40;background:rgba(20,28,45,.35);backdrop-filter:blur(2px);
+    opacity:0;pointer-events:none;transition:opacity .25s}
+  .rw-overlay.is-open{opacity:1;pointer-events:auto}
+  .rw-drawer{position:fixed;top:0;right:0;height:100vh;width:min(560px,100vw);z-index:50;
+    background:var(--background);border-left:1px solid var(--border);
+    box-shadow:-12px 0 40px rgba(23,32,52,.14);
+    transform:translateX(105%);visibility:hidden;overflow-y:auto;padding:24px 26px 60px;
+    transition:transform .38s cubic-bezier(.32,.72,.24,1),visibility 0s linear .38s}
+  .rw-drawer.is-open{transform:none;visibility:visible;
+    transition:transform .38s cubic-bezier(.32,.72,.24,1)}
+  .dark .rw-drawer{box-shadow:-12px 0 40px rgba(0,0,0,.45)}
+
+  .rw-pill{display:inline-flex;align-items:center;gap:6px;font-family:ui-monospace,Consolas,monospace;
+    font-size:11px;padding:2.5px 9px;border-radius:999px;border:1px solid;white-space:nowrap;
+    font-variant-numeric:tabular-nums}
+  .rw-pill .rw-dot{width:6px;height:6px;border-radius:999px;flex-shrink:0}
+  .rw-pill.fit{border-color:#b5e3c5;background:#e3f7ea;color:#137a3d}
+  .rw-pill.fit .rw-dot{background:#2ea460}
+  .rw-pill.nofit{border-style:dashed;border-color:#c7cfd9;color:#9aa4b1}
+  .rw-pill.nofit .rw-dot{background:#c7cfd9}
+  .dark .rw-pill.fit{border-color:#1e4d2b;background:rgba(19,122,61,.16);color:#7ee2a0}
+  .dark .rw-pill.fit .rw-dot{background:#2ea460}
+  .dark .rw-pill.nofit{border-color:#3a4351;color:#77818f}
+
+  .rw-stats{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--border);
+    border-radius:10px;overflow:hidden;text-align:center;background:var(--muted)}
+  .rw-stats>div{padding:8px 10px}
+  .rw-stats>div+div{border-left:1px solid var(--border)}
+  .rw-stats .k{font-size:10px;font-weight:650;letter-spacing:.09em;text-transform:uppercase;color:var(--muted-foreground)}
+  .rw-stats .v{font-size:13px;font-weight:650;font-family:ui-monospace,Consolas,monospace}
+
+  .rw-code{border:1px solid var(--border);border-radius:12px;overflow:hidden;background:var(--background)}
+  .rw-codehl{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--muted);
+    border-bottom:1px solid var(--border)}
+  .rw-codehl .rw-dots{display:flex;gap:5px}
+  .rw-codehl .rw-dots i{width:9px;height:9px;border-radius:999px}
+  .rw-codehl .rw-lang{font-size:10.5px;font-weight:700;letter-spacing:.09em;color:var(--muted-foreground);text-transform:uppercase}
+  .rw-cmd{padding:13px 15px;font-family:ui-monospace,Consolas,monospace;font-size:12px;line-height:1.75;
+    white-space:pre-wrap;word-break:break-all}
+
+  .rw-launch{width:100%;padding:12px;border:0;border-radius:12px;cursor:pointer;
+    display:inline-flex;align-items:center;justify-content:center;gap:8px;
+    background:#18212f;color:#fff;font-weight:650;font-size:14px;letter-spacing:.02em;
+    box-shadow:0 1px 2px rgba(23,32,52,.28),inset 0 1px 0 rgba(255,255,255,.09);
+    transition:all .18s cubic-bezier(.32,.72,.24,1)}
+  .rw-launch:hover:not(:disabled){background:#242f45;transform:translateY(-1px);
+    box-shadow:0 4px 12px rgba(23,32,52,.32),inset 0 1px 0 rgba(255,255,255,.09)}
+  .rw-launch:active:not(:disabled){transform:none}
+  .rw-launch:disabled{background:var(--muted);color:var(--muted-foreground);box-shadow:none;transform:none;cursor:not-allowed}
+  .dark .rw-launch{background:#e8eef8;color:#101a2b;box-shadow:0 1px 2px rgba(0,0,0,.4)}
+  .dark .rw-launch:hover:not(:disabled){background:#f3f6fc}
+
+  @media (prefers-reduced-motion:reduce){.rw-card,.rw-drawer,.rw-overlay{animation:none!important;transition:none!important}}
+</style>
+
+<div class="mx-auto max-w-6xl space-y-5"
+     x-data='deployPage({{ view | tojson }})'
+     @keydown.escape.window="sel = null">
+
+  {# Header #}
+  <div class="flex items-start gap-3 flex-wrap">
+    <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400">
+      {{ icon("zap", class="h-5 w-5") }}
+    </span>
+    <div>
+      <h1 class="text-2xl font-semibold tracking-tight">发布推理</h1>
+      <p class="mt-1 text-sm text-muted-foreground">
+        Recipe 目录回答「这个模型要多大」;下面按本集群<b class="text-foreground font-medium">真实空闲显存</b>过滤能不能跑。
+        点模型卡 → 右侧展开变体与命令 → 一键启动(与模板同一条 <span class="font-mono text-xs">POST /api/v1/jobs</span>)。
+      </p>
+    </div>
+  </div>
+
+  {# GPU 概览(prober 实时) #}
+  <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+    {% for g in view.gpus %}
+    <div class="card p-4">
+      <div class="flex items-center gap-2">
+        {{ icon("server", class="h-4 w-4 text-primary") }}
+        <span class="text-sm font-medium leading-none">{{ g.name }}</span>
+        <span class="ml-auto text-[11px] text-muted-foreground">{{ g.node }}</span>
+      </div>
+      <div class="mt-2 flex items-baseline gap-1.5">
+        <span class="text-xl font-bold tabular-nums">{{ g.free }}</span>
+        <span class="text-xs text-muted-foreground">GB 空闲</span>
+        {% if g.state == 'free' %}
+          <span class="ml-auto rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400">空闲</span>
+        {% elif g.state == 'busy' %}
+          <span class="ml-auto rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">占用</span>
+        {% else %}
+          <span class="ml-auto rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">{{ g.state }}</span>
+        {% endif %}
+      </div>
+      <div class="mt-2 h-1.5 rounded-full bg-muted overflow-hidden">
+        <div class="h-full rounded-full bg-primary" style="width: {{ (g.used / g.total * 100) | round | int }}%"></div>
+      </div>
+      <div class="mt-1.5 text-[11px] text-muted-foreground font-mono">已用 {{ g.used }} / {{ g.total }} GB</div>
+    </div>
+    {% endfor %}
+    {% if not view.gpus %}
+    <div class="card p-4 sm:col-span-2 xl:col-span-4 flex items-center gap-2 text-sm text-muted-foreground">
+      {{ icon("alert-triangle", class="h-4 w-4 text-amber-500") }}
+      暂无 GPU 采集数据(prober 未覆盖)—— 下面的显存判定未生效,以实际提交结果为准。
+    </div>
+    {% endif %}
+  </div>
+
+  {# 工具条 #}
+  <div class="flex flex-wrap items-center gap-2">
+    <div class="relative">
+      <input type="search" x-model="q" placeholder="搜索模型 / 厂商…"
+             class="h-9 w-60 rounded-md border border-input bg-background pl-8 pr-3 text-sm placeholder:text-muted-foreground/70 focus:outline-none focus:ring-2 focus:ring-ring/50 focus:border-ring" />
+      <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground/60">
+        {{ icon("filter", class="h-4 w-4") }}
+      </span>
+    </div>
+    <button type="button" @click="onlyFit = !onlyFit"
+            class="btn h-9 px-3 text-sm gap-1.5"
+            :class="onlyFit ? 'btn-primary' : 'btn-outline'">
+      {{ icon("check", class="h-3.5 w-3.5") }}
+      <span x-text="onlyFit ? '只看可部署(已开)' : '只看可部署'"></span>
+    </button>
+    <div class="ml-auto flex items-center gap-2 text-xs">
+      <span class="rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-1 font-medium text-emerald-700 dark:border-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400"
+            x-text="`可部署 ${counts.ok}`"></span>
+      <span class="rounded-full border border-dashed border-border px-2.5 py-1 font-medium text-muted-foreground"
+            x-text="`装不下 ${counts.no}`"></span>
+      <span class="text-muted-foreground">VRAM = params × bytes × 1.2 · 数据形状同 vllm-project/recipes</span>
+    </div>
+  </div>
+
+  {# 模型目录(点卡片 → 右侧抽屉) #}
+  <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+    <template x-for="e in filtered" :key="e.slug">
+      <div @click="select(e._i)"
+           class="rw-card card p-5 flex flex-col gap-2.5 cursor-pointer"
+           :style="`--rw-i:${e._i}`"
+           :class="sel === e._i ? 'border-primary ring-2 ring-ring/40' : (e.deployable ? 'hover:border-primary/40' : 'opacity-60')">
+        <div class="flex items-start justify-between gap-2">
+          <div class="font-medium leading-snug" x-text="e.name"></div>
+          <span class="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground" x-text="e.provider"></span>
+        </div>
+        <div class="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground font-mono">
+          <span x-text="e.params"></span><span x-text="e.arch"></span>
+          <span x-text="e.ctx + ' ctx'"></span><span x-text="e.engines"></span>
+        </div>
+        <div class="flex flex-wrap gap-1.5">
+          <template x-for="v in e.variants" :key="v.id">
+            <span class="rw-pill" :class="v.fit ? 'fit' : 'nofit'"><i class="rw-dot"></i><span x-text="`${v.label} · ${v.gb}GB`"></span></span>
+          </template>
+        </div>
+        <div class="mt-auto pt-1">
+          <span class="rounded-md px-2 py-1 text-xs font-medium"
+                :class="{'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400': e.badge.cls==='ok',
+                         'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400': e.badge.cls==='wait',
+                         'bg-muted text-muted-foreground/70 border border-dashed border-border': e.badge.cls==='no'}"
+                x-text="e.badge.text"></span>
+        </div>
+      </div>
+    </template>
+    <div x-show="!filtered.length" class="card p-10 text-center text-muted-foreground md:col-span-2 xl:col-span-3">
+      没有匹配的模型。
+    </div>
+  </div>
+
+  <p class="text-xs text-muted-foreground">
+    v0 说明:recipe 为内置快照(参数为近似值),后续切换为从 vllm-project/recipes JSON 拉取;
+    「已在你卡上实测通过」的回填(部署成功 → recipe 徽章)在推理实例列表联动,规划中。
+  </p>
+
+  {# 右侧滑出抽屉 + 遮罩(必须在 x-data 作用域内) #}
+  <div class="rw-overlay" :class="sel !== null ? 'is-open' : ''" @click="sel = null"></div>
+<aside class="rw-drawer" :class="sel !== null ? 'is-open' : ''" x-cloak>
+  <button type="button" class="absolute top-4 right-4 grid h-8 w-8 place-items-center rounded-lg border border-input bg-muted text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+          @click="sel = null" aria-label="关闭">
+    {{ icon("x", class="h-3.5 w-3.5") }}
+  </button>
+
+  <div class="space-y-5" x-show="cur">
+    <div>
+      <h2 class="text-xl font-bold tracking-tight pr-10" x-text="cur?.name"></h2>
+      <div class="mt-1 text-xs text-muted-foreground">
+        <span x-text="cur ? cur.provider + ' · ' + cur.params + ' · ' + cur.arch + ' · ' + cur.ctx + ' ctx · ' : ''"></span>
+        <span class="font-mono" x-text="cur?.slug"></span>
+      </div>
+    </div>
+
+    <div class="rw-stats">
+      <div><div class="k">参数</div><div class="v" x-text="cur?.params"></div></div>
+      <div><div class="k">架构</div><div class="v" x-text="cur?.arch"></div></div>
+      <div><div class="k">引擎</div><div class="v" x-text="cur?.engines"></div></div>
+    </div>
+
+    <div>
+      <div class="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">精度变体(绿 = 当前空闲装得下)</div>
+      <div class="flex flex-wrap gap-1.5">
+        <template x-for="v in cur?.variants || []" :key="v.id">
+          <button type="button" @click="selVariant = v.id; copied = false"
+                  class="btn h-7 px-2.5 text-xs font-mono"
+                  :class="selVariant === v.id ? 'btn-primary' : 'btn-outline' + (v.fit ? '' : ' opacity-60')"
+                  :title="v.fit ? '' : '当前空闲装不下'"
+                  x-text="`${v.label} · ${v.gb}GB`"></button>
+        </template>
+      </div>
+    </div>
+
+    <div class="flex items-start rounded-lg px-3 py-2.5 text-xs font-mono leading-relaxed"
+         :class="curVariant?.fit
+           ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-900/20 dark:text-emerald-400 dark:border-emerald-900'
+           : 'bg-muted text-muted-foreground border border-dashed border-border'">
+      <span x-text="fitNote"></span>
+    </div>
+
+    <div>
+      <div class="rw-code">
+        <div class="rw-codehl">
+          <span class="rw-dots"><i style="background:#f4b8b4"></i><i style="background:#f2d9a0"></i><i style="background:#b5e3c5"></i></span>
+          <span class="rw-lang" x-text="cur?.engines?.startsWith('sglang') ? 'bash · sglang' : 'bash · vllm'"></span>
+          <button type="button" class="ml-auto btn btn-outline h-6 px-2 text-[11px] gap-1" @click="copyCmd()">
+            {{ icon("check", class="h-3 w-3") }} <span x-text="copied ? '已复制' : '复制'"></span>
+          </button>
+        </div>
+        <pre class="rw-cmd" x-text="curVariant?.cmd"></pre>
+      </div>
+    </div>
+
+    <div class="space-y-2">
+      <button type="button" class="rw-launch" :disabled="!curVariant?.fit" @click="launch()">
+        {{ icon("play", class="h-4 w-4") }}
+        <span x-text="curVariant?.fit ? '去启动(填写任务名 / 资源后提交)' : '当前变体装不下,换一个变体'"></span>
+      </button>
+      <p class="text-[11px] text-muted-foreground text-center">
+        启动页与本地模板完全同一套表单与校验;提交即 <span class="font-mono">POST /api/v1/jobs</span>,卡忙时进队列。
+      </p>
+    </div>
+  </div>
+</aside>
+</div>
+
+<script>
+  window.deployPage = function (state) {
+    return {
+      state: state, q: '', onlyFit: false, sel: null, selVariant: null, copied: false,
+      get filtered() {
+        const q = this.q.trim().toLowerCase();
+        return this.state.entries
+          .map((e, i) => Object.assign({}, e, { _i: i }))
+          .filter(e => !this.onlyFit || e.deployable)
+          .filter(e => !q || (e.name + ' ' + e.provider).toLowerCase().includes(q));
+      },
+      get counts() {
+        const ok = this.state.entries.filter(e => e.badge.cls === 'ok').length;
+        return { ok, no: this.state.entries.length - ok };
+      },
+      get cur() { return this.sel === null ? null : this.state.entries[this.sel]; },
+      get curVariant() {
+        return (this.cur?.variants || []).find(v => v.id === this.selVariant) || null;
+      },
+      get fitNote() {
+        const v = this.curVariant;
+        if (!v) return '';
+        if (v.fit) return `${v.gb}GB ÷ TP${v.tp} = ${(v.gb / v.tp).toFixed(1)} GB/卡 ≤ 当前空闲容量`;
+        return `装不下:需 ${v.gb}GB/卡,超过当前空闲 —— 换变体或等卡空`;
+      },
+      select(i) {
+        this.sel = i;
+        const e = this.state.entries[i];
+        const fit = (e.variants || []).find(v => v.fit);
+        this.selVariant = fit ? fit.id : e.variants[0].id;
+        this.copied = false;
+      },
+      launch() {
+        if (!this.curVariant?.fit || !this.cur) return;
+        window.location.href = `/quickstart/recipe/${this.cur.slug}?variant=${this.selVariant}`;
+      },
+      copyCmd() {
+        const t = this.curVariant?.cmd || '';
+        try { navigator.clipboard.writeText(t); } catch (err) {
+          const ta = document.createElement('textarea');
+          ta.value = t; document.body.appendChild(ta); ta.select();
+          try { document.execCommand('copy'); } catch (e2) {}
+          ta.remove();
+        }
+        this.copied = true;
+        setTimeout(() => { this.copied = false; }, 1600);
+      },
+    };
+  };
+</script>
+{% endblock %}

@@ -15,6 +15,7 @@ import yaml as pyyaml
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
+from src.console import recipe_source
 from src.console.models import User
 from src.console.template_store import STORE, Template, validate_template_yaml, TemplateError
 from src.webui.deps import get_current_user
@@ -52,6 +53,30 @@ async def quickstart(request: Request, kind: str | None = None,
     return templates.TemplateResponse(
         request, "pages/quickstart.html",
         {"user": user, "cards": items, "kinds": kinds, "active_kind": kind or ""},
+    )
+
+
+# 注意:/quickstart/new 与 /quickstart/recipe/{slug} 必须注册在 /quickstart/{name} 之前
+@router.get("/quickstart/recipe/{slug}")
+async def quickstart_recipe(slug: str, request: Request, variant: str | None = None,
+                            user: User = Depends(get_current_user)):
+    """从 Recipe 启动:变体可选(query),其余走与本地模板完全相同的启动页/提交流程。"""
+    r = recipe_source.get(slug)
+    if not r:
+        return RedirectResponse("/quickstart", status_code=302)
+    view = recipe_source.launch_view(r, variant)
+    t = view["tpl"]
+    suggested = f"{r.slug}-{secrets.token_hex(2)}"
+    return templates.TemplateResponse(
+        request, "pages/quickstart_launch.html",
+        {
+            "user": user, "tpl": _card(t), "tpl_yaml": t.yaml,
+            "defaults": {
+                "name": suggested, "namespace": "default", "pool": "default",
+                "gpu": t.gpu, "cpu": t.cpu, "memory": t.memory, "image": t.image,
+            },
+            "recipe": view,
+        },
     )
 
 

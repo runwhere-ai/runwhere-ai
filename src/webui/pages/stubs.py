@@ -315,7 +315,7 @@ _TRAININGS = _Page(
 _INFERENCES = _Page(
     path="/inferences", label="推理服务", title="推理服务",
     subtitle="HPA 自动扩缩，内置 Playground 调试与请求历史。",
-    cta={"label": "发布推理", "href": "/quickstart?kind=inference", "icon": "zap"},
+    cta={"label": "发布推理", "href": "/deploy", "icon": "zap"},
     row_icon={"name": "zap", "classes": _ICON_CYAN},
     columns=_JOB_COLUMNS_GPU, rows_fn=functools.partial(_job_rows, "inference"),
 )
